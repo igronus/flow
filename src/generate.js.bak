@@ -1,0 +1,53 @@
+import fs from "fs";
+
+const steps = [
+  "charge_payment",
+  "reserve_inventory",
+  "send_confirmation_email",
+  "ship_order"
+];
+
+function generateActivity(name) {
+  return `
+export async function ${name}(name) {
+  return \`{
+  "${name}_id": "${name.slice(0, 2)}_12345",
+  "status": "succeeded",
+  "info": "${name} completed successfully"
+}\`;
+}
+`;
+}
+
+function generateFlow(steps) {
+  const calls = steps.map(s => `  await ${s}(name);`).join("\n");
+  const lastCall = `  return await ${steps[steps.length - 1]}(name);`;
+  return `
+export async function flow(name) {
+${calls}
+${lastCall}
+}
+`;
+}
+
+function generateFile(steps) {
+  const header = `// Auto-generated Temporal-like workflow functions\n`;
+  const imports = `import { proxyActivities, sleep } from '@temporalio/workflow';
+  
+const { greet } = proxyActivities({
+    startToCloseTimeout: '1 minute',
+});
+
+const { charge_payment, reserve_inventory, send_confirmation_email, ship_order } = proxyActivities({
+    startToCloseTimeout: '1 minute',
+});
+
+`;
+  const flow = generateFlow(steps);
+  const activities = steps.map(generateActivity).join("\n");
+  return `${header}${imports}${flow}\n${activities}`;
+}
+
+const output = generateFile(steps);
+fs.writeFileSync("workflow.js", output);
+console.log("✅ workflow.js generated!");
